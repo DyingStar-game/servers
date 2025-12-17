@@ -1,0 +1,70 @@
+name: dyingstar-stack-local
+
+include:
+  # We explicitly include ONLY the services we want to keep/share
+  # We DO NOT include docker-compose.yml because it brings in the production 'horizon' service
+  # which causes a conflict when we try to redefine it below.
+  - ./sdo/docker-compose.yml
+  - ./persistInfra/docker-compose.yml
+
+services:
+  # === Horizon Server Override (Local Build) ===
+  horizon:
+    image: dyingstar/horizon:local
+    build:
+      context: ../horizonserver
+      dockerfile: ../servers/horizon/Dockerfile
+    volumes:
+      # Mount the local source code
+      - ../horizonserver:/app
+      # Mount entrypoint script (since it is removed from Dockerfile COPY)
+      - ./horizon/entrypoint.sh:/usr/local/bin/entrypoint.sh
+      # Cache optimization
+      - cargo_cache_local:/usr/local/cargo/registry
+      - cargo_git_local:/usr/local/cargo/git
+      - target_cache_local:/app/target
+      # Mount configs (using paths relative to THIS file)
+      - ./horizon/config.toml:/etc/dyingstar/config.toml
+      - ./horizon/plugins_docker.toml:/etc/dyingstar/plugins.toml
+    develop:
+      watch:
+        - action: sync
+          path: ../horizonserver
+          target: /app
+        - action: rebuild
+          path: ../horizonserver/Cargo.toml
+    environment:
+      - RUST_BACKTRACE=1
+    ports:
+      - "7040:7040"
+    restart: unless-stopped
+
+  # === Godot Game Server (Local Build) ===
+  game-server:
+    profiles:
+      - gameserver
+    image: dyingstar/gameserver:local
+    build:
+      context: ../DyingStar
+      dockerfile: ../servers/gameserver/Dockerfile
+      args:
+        GODOT_VERSION: "4.5.1-stable"
+    environment:
+      - GODOT_SERVER_PORT=8980
+    ports:
+      - "8980:8980/udp"
+      - "8980:8980/tcp"
+    volumes:
+      - ../DyingStar:/app
+      - ./gameserver/server_docker.ini:/config/server.ini
+      - ./gameserver/boot.gd:/app/boot.gd
+      - ./gameserver/boot.tscn:/app/boot.tscn
+      - ./gameserver/override.cfg:/app/override.cfg
+    command: ["godot", "--headless", "--path", ".", "boot.tscn", "--server", "--srvini=/config/server.ini"]
+    depends_on:
+      - horizon
+
+volumes:
+  cargo_cache_local:
+  cargo_git_local:
+  target_cache_local:

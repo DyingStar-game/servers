@@ -1,0 +1,10 @@
+# Docker specific configuration for Horizon Plugins
+# Used by docker-compose.local.yml
+
+[ds_game_server]
+# Connect to the game server container
+game_server_address = "game-server:8980"
+
+[dyingstar_services]
+# Connect to the SDO app container
+resources_dynamic_address = "app:9200"
